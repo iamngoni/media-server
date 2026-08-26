@@ -68,6 +68,13 @@ attach_to_orbstack() {
   fi
 
   detach_from_macos
+
+  if orbctl usb info "$USB_ID" 2>/dev/null | grep -Fq "Machine: default"; then
+    log "Toshiba USB is attached but ${DEVICE} is missing; cycling stale OrbStack passthrough"
+    orbctl usb detach "$USB_ID" >>"$LOG_FILE" 2>&1 || true
+    sleep 2
+  fi
+
   log "attaching Toshiba USB ${USB_ID} to OrbStack"
   orbctl usb attach "$USB_ID" >>"$LOG_FILE" 2>&1 || true
   wait_for_toshiba_partition
