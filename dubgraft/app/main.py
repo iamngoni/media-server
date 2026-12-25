@@ -3,6 +3,7 @@ and the worker finds a donor release, downloads just that episode, grafts the
 dub onto your file, installs it and rescans Jellyfin."""
 import json
 import os
+import subprocess
 import re
 import shutil
 import sqlite3
@@ -367,6 +368,66 @@ def job_cancelled(job_id):
     return r and r["status"] == "cancelled"
 
 
+# ── multi-episode files ──────────────────────────────────────────────────
+def multi_episode_numbers(item, series):
+    """For a file spanning several episodes (e.g. S01E26-E27), the numbers of each one, in order."""
+    start, end = item.get("IndexNumber"), item.get("IndexNumberEnd")
+    if start is None or not end or end <= start:
+        return None
+    out = []
+    for e in range(start, end + 1):
+        sub = dict(item, IndexNumber=e, IndexNumberEnd=None, Name="", PremiereDate="", Path="")
+        nums = episode_numbers(sub, series)
+        if nums["abs"] is not None and e != start:
+            # keep absolute numbering consistent with the first episode's
+            first = out[0]["abs"] if out and out[0]["abs"] is not None else None
+            if first is not None:
+                nums["abs"] = first + (e - start)
+        out.append(nums)
+    return out
+
+
+def concat_donors(paths, dst):
+    """Join the donor episodes end to end (all audio streams) so they line up with the combined file."""
+    lst = dst + ".txt"
+    with open(lst, "w") as fh:
+        for p in paths:
+            fh.write("file '" + p.replace("'", "'\\''") + "'\n")
+    base = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
+            "-map", "0:a", "-map_metadata", "0"]
+    try:
+        r = subprocess.run(base + ["-c", "copy", dst], capture_output=True, text=True)
+        if r.returncode != 0:
+            r = subprocess.run(base + ["-c:a", "flac", dst], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError("couldn't join the donor episodes: " + r.stderr.strip()[-300:])
+    finally:
+        os.remove(lst)
+    return dst
+
+
+def multi_episode_donor(job, item, series, multi, info_hash, first_file, out_dir):
+    """Download every episode the file covers and join them into one donor track."""
+    parts = [download(job, info_hash, first_file)]
+    for nums in multi[1:]:
+        files = qb("torrents/files", params={"hash": info_hash})
+        idx = [i for i in match_files(files, nums) if i != first_file["index"]]
+        if idx:
+            h, f = info_hash, next(x for x in files if x["index"] == idx[0])
+        else:
+            h, f = find_donor(dict(job), item, series, nums)
+            if h != info_hash:
+                with closing(db()) as con, con:
+                    con.execute("UPDATE jobs SET donor_hash=? WHERE id=?", (h, job["id"]))
+        parts.append(download(job, h, f))
+    if len(set(parts)) == 1:
+        # the release already ships these episodes as one file
+        return parts[0]
+    job_update(job["id"], status="preparing",
+               message=f"joining {len(parts)} episodes from the dub release")
+    return concat_donors(parts, os.path.join(out_dir, f"job{job['id']}-donor.mkv"))
+
+
 # ── install ──────────────────────────────────────────────────────────────
 def install(target, output, series_name):
     backup_dir = os.path.join(WORK, "originals", clean_name(series_name))
@@ -410,31 +471,35 @@ def process(job):
     target = item["Path"]
     if not os.path.exists(target):
         raise RuntimeError(f"file not found: {target}")
-    if item.get("IndexNumberEnd"):
-        raise RuntimeError("multi-episode files aren't supported yet")
     if graft.has_language(target, job["lang"]):
         job_update(jid, status="skipped", message=f"already has {LANGS[job['lang']]} audio")
         return
     series = jf("/Items", Ids=item["SeriesId"], Fields="ProviderIds")["Items"][0]
     nums = episode_numbers(item, series)
+    out_dir = os.path.join(WORK, "out")
+    os.makedirs(out_dir, exist_ok=True)
+    output = os.path.join(out_dir, f"job{jid}.mkv")
 
-    info_hash, f = find_donor(dict(job), item, series, nums)
+    multi = multi_episode_numbers(item, series)
+    info_hash, f = find_donor(dict(job), item, series, multi[0] if multi else nums)
     job_update(jid, donor_hash=info_hash)
     # tag queued jobs for this series so the donor isn't deleted between them
     with closing(db()) as con, con:
         con.execute("UPDATE jobs SET donor_hash=? WHERE series_id=? AND lang=? AND status='queued'",
                     (info_hash, job["series_id"], job["lang"]))
-    donor = download(job, info_hash, f)
+    if multi:
+        donor = multi_episode_donor(job, item, series, multi, info_hash, f, out_dir)
+    else:
+        donor = download(job, info_hash, f)
 
-    out_dir = os.path.join(WORK, "out")
-    os.makedirs(out_dir, exist_ok=True)
-    output = os.path.join(out_dir, f"job{jid}.mkv")
     try:
         job_update(jid, status="aligning", progress=0, message="analysing audio")
         try:
             report = graft.graft(target, donor, output, job["lang"],
                                  progress=lambda m: job_update(jid, message=m))
         except graft.GraftError:
+            if multi:
+                raise
             # maybe we picked the wrong file in the release: try the other candidates
             files = qb("torrents/files", params={"hash": info_hash})
             alts = [i for i in match_files(files, nums) if i != f["index"]][:2]
@@ -461,8 +526,9 @@ def process(job):
         job_update(jid, status="done", progress=100, message=note)
         print(f"job {jid}: installed {final}")
     finally:
-        if os.path.exists(output):
-            os.remove(output)
+        for leftover in (output, os.path.join(out_dir, f"job{jid}-donor.mkv")):
+            if os.path.exists(leftover):
+                os.remove(leftover)
         if not donor_still_needed(info_hash):
             drop_torrent(info_hash)
 
