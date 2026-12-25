@@ -33,3 +33,4 @@ jdownloader/config/
 
 # Custom/personal services (locally-built images, personal paths)
 docker-compose.custom.yml
+dubgraft/data/

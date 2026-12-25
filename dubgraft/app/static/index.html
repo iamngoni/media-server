@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dub</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e8a33d'/><path d='M9 12v8M13 9v14M17 13v6M21 10v12M25 14v4' stroke='%23161311' stroke-width='2.4' stroke-linecap='round'/></svg>">
+<style>
+  :root {
+    --bg: #f6f3ee; --panel: #fffdf9; --ink: #1d1a17; --muted: #6f675e; --line: #e6dfd4;
+    --accent: #c9781c; --accent-ink: #fff; --soft: #f1e6d6;
+    --ok: #2f7d4f; --ok-soft: #e3f1e8; --bad: #b3412f; --bad-soft: #f7e3df; --run: #2d63b5; --run-soft: #e2ebf8;
+    --shadow: 0 1px 2px rgb(30 20 10 / .06), 0 8px 24px -12px rgb(30 20 10 / .18);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141210; --panel: #1d1a17; --ink: #f1ebe3; --muted: #a39a8f; --line: #312c27;
+      --accent: #e8a33d; --accent-ink: #1d1a17; --soft: #2c241a;
+      --ok: #6cc08e; --ok-soft: #1c2b22; --bad: #ec8a78; --bad-soft: #321d19; --run: #84aef0; --run-soft: #1b2434;
+      --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 8px 24px -12px rgb(0 0 0 / .6);
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1100px; margin: 0 auto; padding: 12px 16px; display: flex; gap: 10px; align-items: center; }
+  .brand { font-weight: 700; letter-spacing: -.01em; font-size: 17px; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  .brand i { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: inline-block; }
+  input[type=search], select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 12px; outline: none; min-width: 0; }
+  input[type=search] { flex: 1; }
+  input[type=search]:focus, select:focus { border-color: var(--accent); }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: inherit;
+    border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.primary:disabled { opacity: .45; cursor: default; }
+  button.link { border: 0; background: none; padding: 4px 6px; color: var(--muted); }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 120px; display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 6px 0 10px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .card { cursor: pointer; border-radius: 12px; overflow: hidden; background: var(--panel); box-shadow: var(--shadow); }
+  .card img, .poster-ph { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; background: var(--soft); }
+  .card div { padding: 7px 9px 9px; font-size: 13px; font-weight: 600; line-height: 1.25; }
+  .card small { display: block; color: var(--muted); font-weight: 400; }
+  .panel { background: var(--panel); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+  .series-head { display: flex; gap: 14px; padding: 14px; align-items: center; border-bottom: 1px solid var(--line); }
+  .series-head img { width: 56px; aspect-ratio: 2/3; object-fit: cover; border-radius: 8px; background: var(--soft); }
+  .series-head h3 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
+  .series-head p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .season { border-bottom: 1px solid var(--line); }
+  .season-h { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--soft);
+    font-weight: 600; font-size: 13px; position: sticky; top: 59px; z-index: 1; }
+  .ep { display: grid; grid-template-columns: 22px 64px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+    padding: 9px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+  .ep:first-of-type { border-top: 0; }
+  .ep:hover { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+  .ep input { width: 17px; height: 17px; accent-color: var(--accent); }
+  .ep .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+  .ep .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .tag { font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px;
+    background: var(--soft); color: var(--muted); text-transform: uppercase; }
+  .tag.has { background: var(--ok-soft); color: var(--ok); }
+  .tag.st-running { background: var(--run-soft); color: var(--run); }
+  .tag.st-failed { background: var(--bad-soft); color: var(--bad); }
+  .empty { padding: 34px 16px; text-align: center; color: var(--muted); }
+  .jobs h2 { display: flex; justify-content: space-between; align-items: center; }
+  .job { padding: 11px 14px; border-top: 1px solid var(--line); }
+  .job:first-child { border-top: 0; }
+  .job .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .job .name { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job .meta { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .job .st { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+  .st-done { color: var(--ok); } .st-failed, .st-cancelled { color: var(--bad); } .st-skipped, .st-queued { color: var(--muted); }
+  .st-running { color: var(--run); }
+  .prog { height: 4px; background: var(--soft); border-radius: 4px; margin-top: 7px; overflow: hidden; }
+  .prog i { display: block; height: 100%; background: var(--run); transition: width .4s; }
+  .actionbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 6;
+    background: var(--ink); color: var(--bg); border-radius: 14px; padding: 8px 8px 8px 16px; display: flex;
+    gap: 12px; align-items: center; box-shadow: 0 12px 30px -8px rgb(0 0 0 / .45); max-width: calc(100% - 32px); }
+  .actionbar[hidden] { display: none; }
+  .actionbar span { white-space: nowrap; font-size: 14px; }
+  .back { margin-bottom: 12px; }
+  .note { font-size: 12.5px; color: var(--muted); margin: 10px 2px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><i></i>Dub</div>
+    <input type="search" id="q" placeholder="Search your Jellyfin shows and episodes" autocomplete="off">
+    <select id="lang" title="Audio language to add"></select>
+  </div>
+</header>
+
+<main>
+  <section id="view"></section>
+  <aside class="jobs">
+    <h2><span>Requests</span><button class="link" id="clear">Clear finished</button></h2>
+    <div class="panel" id="jobs"><div class="empty">Nothing requested yet.</div></div>
+    <p class="note">Each episode: find a release with the dub, download only that episode, line its audio up with your copy, add it as a new track, then rescan Jellyfin. Your original file is backed up first.</p>
+  </aside>
+</main>
+
+<div class="actionbar" id="actionbar" hidden>
+  <span id="selcount"></span>
+  <button class="primary" id="go"></button>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async (p, opt) => { const r = await fetch(p, opt); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+let langs = [], selected = new Set(), jobs = [], current = null;
+const RUNNING = ["preparing","searching","downloading","aligning","installing"];
+
+async function init() {
+  langs = await api("/api/languages");
+  $("#lang").innerHTML = langs.map(l => `<option value="${l.code}">${l.name}</option>`).join("");
+  $("#lang").value = store.get("lang") || "eng";
+  $("#lang").onchange = () => { store.set("lang", $("#lang").value); render(); updateBar(); };
+  let t; $("#q").oninput = () => { clearTimeout(t); t = setTimeout(search, 250); };
+  $("#go").onclick = request;
+  $("#clear").onclick = async () => { await api("/api/jobs/clear", {method: "POST"}); loadJobs(); };
+  const last = store.get("series");
+  if (last) openSeries(last); else home();
+  loadJobs(); setInterval(loadJobs, 3000);
+}
+
+function home() {
+  current = null;
+  $("#view").innerHTML = `<div class="panel"><div class="empty">Search for a show or an episode to add a dub.</div></div>`;
+}
+
+const langName = c => (langs.find(l => l.code === c) || {name: c}).name;
+
+async function search() {
+  const q = $("#q").value.trim();
+  if (q.length < 2) { if (!current) home(); return; }
+  current = null; selected.clear(); updateBar();
+  const r = await api("/api/search?q=" + encodeURIComponent(q));
+  let html = "";
+  if (r.series.length) html += `<h2>Shows</h2><div class="grid">` + r.series.map(s => `
+    <div class="card" data-series="${s.id}"><img loading="lazy" src="/api/image/${s.id}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'poster-ph'}))">
+      <div>${esc(s.name)}<small>${s.year || ""}</small></div></div>`).join("") + `</div>`;
+  if (r.episodes.length) html += `<h2>Episodes</h2><div class="panel">` + r.episodes.map(epRow).join("") + `</div>`;
+  if (!html) html = `<div class="panel"><div class="empty">Nothing in your library matches “${esc(q)}”.</div></div>`;
+  $("#view").innerHTML = html;
+  bindView();
+}
+
+async function openSeries(id) {
+  store.set("series", id);
+  $("#view").innerHTML = `<div class="panel"><div class="empty">Loading…</div></div>`;
+  let s;
+  try { s = await api("/api/series/" + id); } catch { store.set("series", ""); return home(); }
+  current = s; selected.clear(); updateBar(); render();
+}
+
+function render() {
+  if (!current) return;
+  const s = current, seasons = {};
+  s.episodes.forEach(e => (seasons[e.season ?? 0] ||= []).push(e));
+  const keys = Object.keys(seasons).map(Number).sort((a, b) => (a || 999) - (b || 999));
+  $("#view").innerHTML = `
+    <button class="back" id="back">← Search</button>
+    <div class="panel">
+      <div class="series-head"><img src="/api/image/${s.id}" onerror="this.style.visibility='hidden'">
+        <div><h3>${esc(s.name)}</h3><p>${s.episodes.length} files · ${s.year || ""}</p></div></div>
+      ${keys.map(k => `<div class="season">
+        <div class="season-h"><span>${k ? "Season " + k : "Specials"}</span>
+          <button class="link" data-season="${k}">Select missing ${esc(langName($("#lang").value))}</button></div>
+        ${seasons[k].map(epRow).join("")}</div>`).join("")}
+    </div>`;
+  $("#back").onclick = () => { store.set("series", ""); $("#q").value ? search() : home(); };
+  bindView();
+}
+
+function epRow(e) {
+  const lang = $("#lang").value;
+  const num = e.season != null ? `S${String(e.season).padStart(2,"0")}E${String(e.episode ?? "?").padStart(2,"0")}${e.episodeEnd ? "–" + e.episodeEnd : ""}` : "";
+  const job = jobs.find(j => j.item_id === e.id && j.lang === lang && !["cancelled"].includes(j.status));
+  const tags = [...new Set(e.audio)].map(a => `<span class="tag ${a === lang ? "has" : ""}">${esc(a === "und" ? "?" : a)}</span>`).join("");
+  let st = "";
+  if (job && job.status !== "done") st = `<span class="tag ${RUNNING.includes(job.status) ? "st-running" : job.status === "failed" ? "st-failed" : ""}">${esc(job.status)}</span>`;
+  const has = e.audio.includes(lang);
+  return `<label class="ep" title="${esc(e.path)}">
+    <input type="checkbox" data-ep="${e.id}" ${selected.has(e.id) ? "checked" : ""} ${has ? "disabled" : ""}>
+    <span class="num">${num}</span>
+    <span class="t">${esc(e.series && !current ? e.series + " · " : "")}${esc(e.name)}</span>
+    <span class="tags">${st}${tags}</span></label>`;
+}
+
+function bindView() {
+  document.querySelectorAll("[data-series]").forEach(c => c.onclick = () => openSeries(c.dataset.series));
+  document.querySelectorAll("[data-ep]").forEach(c => c.onchange = () => {
+    c.checked ? selected.add(c.dataset.ep) : selected.delete(c.dataset.ep); updateBar(); });
+  document.querySelectorAll("[data-season]").forEach(b => b.onclick = () => {
+    const lang = $("#lang").value;
+    current.episodes.filter(e => String(e.season ?? 0) === b.dataset.season && !e.audio.includes(lang))
+      .forEach(e => selected.add(e.id));
+    render(); updateBar();
+  });
+}
+
+function updateBar() {
+  const n = selected.size;
+  $("#actionbar").hidden = n === 0;
+  $("#selcount").textContent = `${n} episode${n === 1 ? "" : "s"} selected`;
+  $("#go").textContent = `Add ${langName($("#lang").value)} audio`;
+}
+
+async function request() {
+  const ids = [...selected];
+  $("#go").disabled = true;
+  try { await api("/api/jobs", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({item_ids: ids, lang: $("#lang").value})}); }
+  finally { $("#go").disabled = false; }
+  selected.clear(); updateBar(); await loadJobs(); render();
+}
+
+async function loadJobs() {
+  try { jobs = await api("/api/jobs"); } catch { return; }
+  const el = $("#jobs");
+  if (!jobs.length) { el.innerHTML = `<div class="empty">Nothing requested yet.</div>`; return; }
+  el.innerHTML = jobs.slice(0, 60).map(j => {
+    const running = RUNNING.includes(j.status);
+    const cls = running ? "st-running" : "st-" + j.status;
+    const act = j.status === "failed" ? `<button class="link" data-retry="${j.id}">Retry</button>`
+              : (j.status === "queued" || running) ? `<button class="link" data-cancel="${j.id}">Cancel</button>` : "";
+    return `<div class="job"><div class="row"><span class="name">${esc(j.series_name)} · ${esc(j.label)}</span>
+      <span class="st ${cls}">${esc(j.status)} · ${esc(j.lang)}</span></div>
+      <div class="row"><span class="meta">${esc(j.message || "")}</span>${act}</div>
+      ${j.status === "downloading" ? `<div class="prog"><i style="width:${j.progress || 0}%"></i></div>` : ""}</div>`;
+  }).join("");
+  el.querySelectorAll("[data-retry]").forEach(b => b.onclick = async () => { await api(`/api/jobs/${b.dataset.retry}/retry`, {method: "POST"}); loadJobs(); });
+  el.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => { await api(`/api/jobs/${b.dataset.cancel}/cancel`, {method: "POST"}); loadJobs(); });
+  if (current && jobs.some(j => j.status === "done" && Date.parse(j.updated + "") > Date.now() - 6000)) openSeries(current.id);
+}
+
+init();
+</script>
+</body>
+</html>
