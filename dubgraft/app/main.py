@@ -147,7 +147,9 @@ def episode_numbers(item, series):
                 same = [e for e in eps if e.get("airDate") == date]
                 hit = same[0] if len(same) == 1 else None
             if hit:
-                nums["se"].add((hit["seasonNumber"], hit["episodeNumber"]))
+                # Jellyfin's direct numbering is authoritative for S/E matches.
+                # TVDB title matching is useful only for absolute numbering;
+                # its season/episode order can differ (e.g. Naruto filler arcs).
                 nums["abs"] = hit.get("absoluteEpisodeNumber")
         except Exception as e:
             print("tvdb lookup failed:", e)
